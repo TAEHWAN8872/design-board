@@ -1013,7 +1013,14 @@ $('dBody').addEventListener('change', e => {
 $('dBody').addEventListener('focusout', e => { if (e.target.dataset.f && S.openId) flush(S.openId); });
 $('dBody').addEventListener('click', e => {
   const sb = e.target.closest('.seg button');
-  if (sb){ const box = sb.parentElement; box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === sb)); setField(box.dataset.seg, sb.dataset.v, true); return; }
+  if (sb){
+    const box = sb.parentElement, field = box.dataset.seg, v = sb.dataset.v;
+    const r = cur();
+    if (!r || r[field] === v) return;
+    // 이미 등록된 요청의 카테고리는 실수 방지를 위해 한 번 더 확인
+    if (field === 'category' && !S.creating && !confirm(`카테고리를 '${r.category || '-'}'에서 '${v}'(으)로 변경하시겠어요?`)) return;
+    box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === sb)); setField(field, v, true); return;
+  }
   if (e.target.closest('#fAdd')){ pick('files'); return; }
   if (e.target.closest('#s3add')){ pick('step3'); return; }
   const s3 = e.target.closest('[data-s3rm]'); if (s3){ S.step3Files.splice(+s3.dataset.s3rm, 1); renderStepper(); return; }
