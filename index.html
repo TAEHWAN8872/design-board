@@ -95,6 +95,33 @@ button{cursor:pointer}
 .sc.final{background:var(--green);color:#fff;border-color:var(--green)}
 .sl{width:8px;height:2px;background:var(--line);border-radius:2px}
 .sl.done{background:var(--walnut)} .sl.final{background:var(--green)}
+.pipe-wrap{max-width:1080px;margin:0 auto;padding:16px 20px 0}
+.pipe{display:grid;grid-template-columns:repeat(5,1fr) 12px 1fr 1fr;gap:8px;align-items:stretch}
+.pipe .gap{width:12px}
+.pb{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;text-align:left;position:relative;transition:border-color .12s,box-shadow .12s;min-width:0}
+.pb:hover{border-color:#cdbfa6}
+.pb.on{border-color:var(--walnut);box-shadow:0 0 0 1px var(--walnut);background:var(--walnut-tint)}
+.pb .k{font-size:11.5px;font-weight:800;color:var(--sub);display:flex;align-items:center;gap:5px}
+.pb .k i{font-style:normal;width:18px;height:18px;border-radius:50%;background:var(--walnut);color:#fff;display:grid;place-items:center;font-size:10px}
+.pb .who{font-size:11.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb .n{font-size:24px;font-weight:800;margin-top:4px;letter-spacing:-.5px;line-height:1.1}
+.pb .n small{font-size:12px;font-weight:700;color:var(--muted);margin-left:2px}
+.pb.zero .n{color:#cfc5b4}
+.pb .old{font-size:11px;font-weight:700;margin-top:3px}
+.pb:not(.zero)::after{content:'';position:absolute;right:-6px;top:50%;width:0;height:0}
+.pb.hold .k i{background:var(--amber)} .pb.month .k i{background:var(--green)}
+.w-ok{color:var(--muted)} .w-mid{color:var(--amber)} .w-late{color:var(--red)}
+.wait{font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:99px;background:#F1ECE2}
+.wait.w-mid{background:var(--amber-tint)} .wait.w-late{background:var(--red-tint)}
+.sec-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--sub);margin:8px 2px 0}
+.sec-h .c{color:var(--muted);font-weight:700}
+.sec-h .line{flex:1;height:1px;background:var(--line)}
+.sec-h button{border:none;background:none;color:var(--walnut);font-weight:700;font-size:12px}
+.card.done{padding-top:10px;padding-bottom:10px}
+.card.done .store{font-size:14px}
+.card.done .preview{font-size:12.5px}
+.cthumb{width:48px;height:48px;border-radius:9px;object-fit:cover;border:1px solid var(--line);flex-shrink:0;background:#F1EDE3}
+.more{align-self:center;margin:4px 0 0}
 .empty{text-align:center;padding:70px 20px;color:var(--muted)}
 .empty b{display:block;color:var(--sub);font-size:15px;margin-bottom:4px}
 
@@ -228,7 +255,15 @@ button{cursor:pointer}
 @keyframes tin{from{opacity:0;transform:translateY(8px)}}
 .demo{font-size:11px;font-weight:800;background:#fbf1d6;color:#8a6400;padding:3px 8px;border-radius:99px}
 
+@media (max-width:900px){
+  .pipe{grid-template-columns:repeat(4,1fr)}
+  .pipe .gap{display:none}
+}
 @media (max-width:760px){
+  .pipe-wrap{padding:12px 12px 0}
+  .pipe{display:flex;overflow-x:auto;padding-bottom:2px}
+  .pb{min-width:112px;flex-shrink:0}
+  .cthumb{width:40px;height:40px}
   .topbar{backdrop-filter:none;background:var(--bg)}
   .topbar-in{padding:12px 14px 10px}
   .list{padding:12px 12px 100px}
@@ -279,6 +314,7 @@ button{cursor:pointer}
   <div class="chips" id="cats"></div>
 </div></div>
 
+<div class="pipe-wrap"><div class="pipe" id="pipe"></div></div>
 <div class="list" id="list"><div class="empty"><b>불러오는 중…</b></div></div>
 
 <div class="scrim" id="scrim"></div>
@@ -369,7 +405,7 @@ const usesMade = c => MADE_CATS.includes(c);
 /* ── 상태 ── */
 const S = {
   rows: [], approvers: { step1:'1차 결재자', step2:'2차 결재자', step3:'디자인팀', step4:'담당자', step5:'발주 담당자' },
-  tab: '전체', cat: '', q: '', lastSync: 0, loading: false, syncErr: '', first: true,
+  tab: '전체', cat: '', q: '', stage: '', doneLimit: 20, lastSync: 0, loading: false, syncErr: '', first: true,
   openId: null, creating: false, draft: null, queue: [], step3Files: [],
   dirty: {}, timers: {}, saving: 0, saveErr: false, uploading: {}, busy: false,
   notified: new Set(), lb: null
@@ -448,9 +484,44 @@ function nextText(r){
 }
 
 /* ── 목록 ── */
+function toDate(s){ if (!s) return null; const d = new Date(String(s).replace(' ', 'T')); return isNaN(d) ? null : d; }
+function curStep(r){ if (r.status === '완료') return 0; const st = steps(r); const i = st.findIndex(s => !s.done); return i < 0 ? 0 : i + 1; }
+function waitInfo(r){
+  if (r.status === '완료') return null;
+  const st = steps(r); const i = st.findIndex(s => !s.done); if (i < 0) return null;
+  const since = toDate(i > 0 ? st[i - 1].at : r.applyDate) || toDate(r.applyDate); if (!since) return null;
+  const days = Math.max(0, Math.floor((Date.now() - since.getTime()) / 86400000));
+  return { days, cls: days >= 7 ? 'w-late' : days >= 3 ? 'w-mid' : 'w-ok', label: days === 0 ? '오늘' : days + '일째' };
+}
+const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+function stageMatch(r){
+  if (!S.stage) return true;
+  if (S.stage === 'hold') return r.status === '보류';
+  if (S.stage === 'month') return r.status === '완료' && (r.doneDate || '').slice(0, 7) === thisMonth();
+  return r.status === '진행중' && curStep(r) === +S.stage;
+}
+function renderPipe(){
+  const base = S.rows.filter(r => !S.cat || r.category === S.cat);
+  const A = S.approvers;
+  const box = (key, idx, label, who, list, cls) => {
+    const old = list.map(waitInfo).filter(Boolean).sort((a, b) => b.days - a.days)[0];
+    return `<button class="pb ${cls || ''}${list.length ? '' : ' zero'}${String(S.stage) === String(key) ? ' on' : ''}" data-stage="${key}">
+      <div class="k"><i>${idx}</i>${label}</div><div class="who">${esc(who)}</div>
+      <div class="n">${list.length}<small>건</small></div>
+      ${old && list.length ? `<div class="old ${old.cls}">최장 ${old.label} 대기</div>` : '<div class="old">&nbsp;</div>'}</button>`;
+  };
+  const act = base.filter(r => r.status === '진행중');
+  const names = [A.step1, A.step2, A.step3, A.step4, A.step5];
+  const labels = ['1차 결재','2차 결재','3차 확인','4차 확인','5차 발주'];
+  $('pipe').innerHTML = labels.map((l, i) => box(i + 1, i + 1, l, names[i], act.filter(r => curStep(r) === i + 1))).join('') +
+    '<div class="gap"></div>' +
+    box('hold', '⏸', '보류', '해제 대기', base.filter(r => r.status === '보류'), 'hold') +
+    `<button class="pb month${String(S.stage) === 'month' ? ' on' : ''}" data-stage="month"><div class="k"><i>✓</i>이번 달 완료</div><div class="who">${thisMonth().replace('-', '년 ')}월</div><div class="n">${base.filter(r => r.status === '완료' && (r.doneDate || '').slice(0, 7) === thisMonth()).length}<small>건</small></div><div class="old">&nbsp;</div></button>`;
+}
 function visible(){
   const q = S.q.trim().toLowerCase();
   return S.rows.filter(r =>
+    stageMatch(r) &&
     (S.tab === '전체' || r.status === S.tab) &&
     (!S.cat || r.category === S.cat) &&
     (!q || [r.store, r.content, r.category, r.writer, r.id].join(' ').toLowerCase().includes(q)));
@@ -461,6 +532,7 @@ function preview(c){
 }
 function renderAll(){ renderTabs(); renderList(); renderBell(); }
 function renderTabs(){
+  renderPipe();
   const base = S.rows.filter(r => !S.cat || r.category === S.cat);
   const cnt = t => t === '전체' ? base.length : base.filter(r => r.status === t).length;
   $('tabs').innerHTML = ['전체','진행중','보류','완료'].map(t => `<button data-tab="${t}" class="${S.tab === t ? 'on' : ''}">${t}<span class="c">${cnt(t)}</span></button>`).join('');
@@ -468,34 +540,51 @@ function renderTabs(){
   $('cats').innerHTML = `<button class="chip${!S.cat ? ' on' : ''}" data-cat="">전체 카테고리</button>` +
     CATEGORIES.map(c => `<button class="chip${S.cat === c ? ' on' : ''}" data-cat="${c}">${c}<span class="c">${base2.filter(r => r.category === c).length}</span></button>`).join('');
 }
+function cardHtml(r){
+  const st = steps(r);
+  const chips = st.map((s, i) => (i ? `<div class="sl ${st[i-1].done ? (s.final && s.done ? 'final' : 'done') : ''}"></div>` : '') +
+    `<div class="sc ${s.done ? (s.final ? 'final' : 'done') : (s.now && r.status !== '보류' ? 'now' : '')}">${s.done ? '✓' : s.key}</div>`).join('');
+  const nf = (r.files || []).length, nc = (r.comments || []).length;
+  const w = waitInfo(r);
+  const img = (r.files || []).find(isImg);
+  const done = r.status === '완료';
+  return `<div class="card${done ? ' done' : ''}${S.openId === r.id ? ' sel' : ''}" data-id="${esc(r.id)}" style="--sc:${STATUS_COLOR[r.status] || 'var(--blue)'}">
+    <div class="cat-tag" style="${catStyle(r.category)}">${esc(r.category || '-')}</div>
+    <div class="cmain">
+      <div class="ctop"><span class="store">${esc(r.store)}</span><span class="tag st-${esc(r.status)}">${esc(r.status)}</span>${usesMade(r.category) && r.made ? '<span class="tag made">기존 제작 이력</span>' : ''}${w ? `<span class="wait ${w.cls}">${w.label} 대기</span>` : ''}</div>
+      <div class="preview">${esc(preview(r.content))}</div>
+      <div class="next">${nextText(r)}${nf ? `<span>📎 ${nf}</span>` : ''}${nc ? `<span>💬 ${nc}</span>` : ''}${r.writer ? `<span>${esc(r.writer)}</span>` : ''}</div>
+    </div>
+    ${img ? `<img class="cthumb" loading="lazy" src="${esc(thumb(img, 120))}" alt="" onerror="this.style.visibility='hidden'">` : ''}
+    <div class="cmeta">
+      <div class="mi"><span class="l">수량</span><span class="v">${esc(r.qty) || '-'}</span></div>
+      <div class="mi"><span class="l">확약서</span><span class="v${usesConfirm(r.category) ? '' : ' na'}">${usesConfirm(r.category) ? (esc(r.confirm) || '-') : '–'}</span></div>
+      <div class="mi"><span class="l">신청일</span><span class="v">${d10(r.applyDate).slice(5).replace('-', '.') || '-'}</span></div>
+    </div>
+    <div class="steps" title="결재 진행: 1차 → 2차 → 3차 → 4차 → 5차">${chips}</div>
+  </div>`;
+}
 function renderList(){
   const list = visible();
   if (!list.length){
     let msg;
     if (!S.lastSync && !S.rows.length) msg = S.syncErr ? `<b>⚠ 목록을 불러오지 못했어요</b>${esc(S.syncErr)}<br><br><button class="btn" onclick="load()">다시 시도</button>` : '<b>불러오는 중…</b>';
-    else msg = '<b>표시할 요청이 없어요</b>검색어나 필터를 바꿔 보세요';
+    else msg = S.stage ? '<b>이 단계에 멈춰 있는 요청이 없어요 👍</b>' : '<b>표시할 요청이 없어요</b>검색어나 필터를 바꿔 보세요';
     $('list').innerHTML = `<div class="empty">${msg}</div>`; return;
   }
-  $('list').innerHTML = list.map(r => {
-    const st = steps(r);
-    const chips = st.map((s, i) => (i ? `<div class="sl ${st[i-1].done ? (s.final && s.done ? 'final' : 'done') : ''}"></div>` : '') +
-      `<div class="sc ${s.done ? (s.final ? 'final' : 'done') : (s.now && r.status !== '보류' ? 'now' : '')}">${s.done ? '✓' : s.key}</div>`).join('');
-    const nf = (r.files || []).length, nc = (r.comments || []).length;
-    return `<div class="card${S.openId === r.id ? ' sel' : ''}" data-id="${esc(r.id)}" style="--sc:${STATUS_COLOR[r.status] || 'var(--blue)'}">
-      <div class="cat-tag" style="${catStyle(r.category)}">${esc(r.category || '-')}</div>
-      <div class="cmain">
-        <div class="ctop"><span class="store">${esc(r.store)}</span><span class="tag st-${esc(r.status)}">${esc(r.status)}</span>${usesMade(r.category) && r.made ? '<span class="tag made">기존 제작 이력</span>' : ''}</div>
-        <div class="preview">${esc(preview(r.content))}</div>
-        <div class="next">${nextText(r)}${nf ? `<span>📎 ${nf}</span>` : ''}${nc ? `<span>💬 ${nc}</span>` : ''}${r.writer ? `<span>${esc(r.writer)}</span>` : ''}</div>
-      </div>
-      <div class="cmeta">
-        <div class="mi"><span class="l">수량</span><span class="v">${esc(r.qty) || '-'}</span></div>
-        <div class="mi"><span class="l">확약서</span><span class="v${usesConfirm(r.category) ? '' : ' na'}">${usesConfirm(r.category) ? (esc(r.confirm) || '-') : '–'}</span></div>
-        <div class="mi"><span class="l">신청일</span><span class="v">${d10(r.applyDate).slice(5).replace('-', '.') || '-'}</span></div>
-      </div>
-      <div class="steps" title="결재 진행: 1차 → 2차 → 3차 → 4차 → 5차">${chips}</div>
-    </div>`;
-  }).join('');
+  // 처리 중인 건: 오래 기다린 순 / 완료 건: 최신순
+  const active = list.filter(r => r.status !== '완료').sort((a, b) => ((waitInfo(b) || {}).days || 0) - ((waitInfo(a) || {}).days || 0));
+  const done = list.filter(r => r.status === '완료');
+  const head = (t, n, extra) => `<div class="sec-h">${t}<span class="c">${n}건</span><span class="line"></span>${extra || ''}</div>`;
+  let html = '';
+  if (active.length) html += (done.length ? head('처리 중', active.length) : '') + active.map(cardHtml).join('');
+  if (done.length){
+    const limit = (S.q || S.stage) ? done.length : S.doneLimit;
+    const shown = done.slice(0, limit);
+    html += (active.length ? head('완료', done.length) : '') + shown.map(cardHtml).join('');
+    if (done.length > shown.length) html += `<button class="btn more" id="moreDone">완료 더 보기 (${done.length - shown.length}건 남음)</button>`;
+  }
+  $('list').innerHTML = html;
 }
 
 /* ── 상세 / 등록 패널 ── */
@@ -887,10 +976,11 @@ function toast(msg, kind){ const el = document.createElement('div'); el.classNam
 function grow(el){ el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 420) + 'px'; }
 
 /* ── 이벤트 ── */
-$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; renderTabs(); renderList(); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; S.stage = ''; renderTabs(); renderList(); });
+$('pipe').addEventListener('click', e => { const b = e.target.closest('[data-stage]'); if (!b) return; const k = b.dataset.stage; S.stage = String(S.stage) === k ? '' : k; if (S.stage) S.tab = '전체'; renderTabs(); renderList(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; S.cat = b.dataset.cat; renderTabs(); renderList(); });
 $('q').addEventListener('input', e => { S.q = e.target.value; renderList(); });
-$('list').addEventListener('click', e => { const c = e.target.closest('[data-id]'); c && openDetail(c.dataset.id); });
+$('list').addEventListener('click', e => { if (e.target.id === 'moreDone'){ S.doneLimit += 30; renderList(); return; } const c = e.target.closest('[data-id]'); c && openDetail(c.dataset.id); });
 $('newBtn').addEventListener('click', openCreate);
 $('meBtn').addEventListener('click', () => showName());
 $('scrim').addEventListener('click', () => closeDrawer());
