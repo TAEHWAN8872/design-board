@@ -369,7 +369,7 @@ button{cursor:pointer}
 const API_URL = 'https://script.google.com/macros/s/AKfycbz47HqUzHFV2rBDB2n8KUVmxtyfr6DliRm040p5llgVYfYLfz4_boUPT0hcYc7f-L23/exec';   // Apps Script 웹앱 URL (…/exec). /exec 주소로 열면 비워둬도 자동으로 동작. 둘 다 아니면 데모 모드
 const CATEGORIES = ['배너','명함','쿠폰','현수막','기타'];
 const CONFIRM_CATS = ['배너','현수막','기타'];   // 확약서 유무를 받는 카테고리
-const MADE_CATS = ['명함'];                      // '기존 제작 이력' 체크를 받는 카테고리
+const MADE_CATS = ['명함','쿠폰'];                      // '기존 제작 이력' 체크를 받는 카테고리
 const NAME_SUGGEST = ['김태환','임도형','이중섭','이현민','신아름','강동우','이대호','윤학용','한은영','디자인팀'];
 const CONTENT_TEMPLATES = {
   '명함':  '* 매장명 : \n* 매장 주소 : \n* 매장 연락처 : \n* 인스타 아이디 : \n* 담당자 : ',
@@ -622,7 +622,7 @@ function renderDrawer(){
       <div class="grid">
         <div class="field full"><label class="flab">카테고리</label>${seg('category', CATEGORIES, r.category)}</div>
         <div class="field full"><label class="flab">매장명 <span class="req">*</span></label><input type="text" data-f="store" list="dlStores" value="${esc(r.store)}" placeholder="예: 강남역점" autocomplete="off"></div>
-        ${usesMade(r.category) ? `<div class="field full"><label class="check${r.made ? ' on' : ''}"><input type="checkbox" data-f="made"${r.made ? ' checked' : ''}>이 매장 명함을 예전에 제작한 적 있음<small>재제작이면 체크</small></label></div>` : ''}
+        ${usesMade(r.category) ? `<div class="field full"><label class="check${r.made ? ' on' : ''}"><input type="checkbox" data-f="made"${r.made ? ' checked' : ''}>이 매장 ${esc(r.category)}을 예전에 제작한 적 있음<small>재제작이면 체크</small></label></div>` : ''}
         <div class="field full"><label class="flab">내용 <span class="req">*</span></label><textarea data-f="content" placeholder="요청 내용을 입력하세요">${esc(r.content)}</textarea></div>
         <div class="field${usesConfirm(r.category) ? '' : ' full'}"><label class="flab">수량</label><input type="text" inputmode="numeric" data-f="qty" value="${esc(r.qty)}" placeholder="0"></div>
         ${usesConfirm(r.category) ? `<div class="field"><label class="flab">확약서 유무</label>${seg('confirm', ['필요','미필요'], r.confirm)}</div>` : ''}
